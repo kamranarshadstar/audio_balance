@@ -10,7 +10,7 @@ option(VGR_BUILD_TOOLS "Build the offline WAV processor" ON)
 # Static C/C++ runtime on MSVC: the DLL then needs no VC++ redistributable.
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-  add_compile_options(/W4 /permissive- /utf-8 /fp:fast /EHsc)
+  add_compile_options(/W4 /permissive- /utf-8 /EHsc)
 else()
   add_compile_options(-Wall -Wextra)
 endif()

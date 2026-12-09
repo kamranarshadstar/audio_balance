@@ -183,7 +183,7 @@ public:
 private:
     static float sanitize(float x)
     {
-        if (!(x == x) || std::fabs(x) > 64.0f) return 0.0f; // NaN / garbage from a misbehaving driver
+        if (!isFiniteBits(x) || std::fabs(x) > 64.0f) return 0.0f; // NaN / garbage from a misbehaving driver
         return x;
     }
 

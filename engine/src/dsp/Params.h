@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../../include/vgr/vgr_api.h"
+#include "Loudness.h"
 
 #include <algorithm>
 #include <array>
@@ -51,7 +52,7 @@ public:
     {
         if (id < 0 || id >= VGR_PARAM_COUNT) return;
         const ParamInfo& info = paramInfo(id);
-        if (!(v == v)) v = info.defaultValue; // NaN guard
+        if (!isFiniteBits(v)) v = info.defaultValue; // NaN/Inf guard
         values_[id].store(std::clamp(v, info.minValue, info.maxValue), std::memory_order_relaxed);
     }
 

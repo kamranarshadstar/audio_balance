@@ -3,9 +3,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace vgr {
+
+// NaN/Inf test on the bit pattern: immune to fast-math compilers optimising `x != x` away.
+inline bool isFiniteBits(float x)
+{
+    uint32_t u;
+    std::memcpy(&u, &x, sizeof u);
+    return (u & 0x7F800000u) != 0x7F800000u;
+}
 
 constexpr float kSilenceDb = -120.0f;
 
