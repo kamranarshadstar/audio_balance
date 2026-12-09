@@ -1,0 +1,65 @@
+name: windows-build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  dsp-tests-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & test portable DSP core
+        run: |
+          cmake -S engine -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build engine, tests, app and installer
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Smoke test - engine DLL loads and enumerates
+        shell: pwsh
+        run: |
+          Add-Type -TypeDefinition @"
+          using System; using System.Runtime.InteropServices;
+          public static class Vgr {
+            [DllImport("dist\\vocalrider_engine.dll", CallingConvention=CallingConvention.Cdecl)] public static extern int vgr_api_version();
+            [DllImport("dist\\vocalrider_engine.dll", CallingConvention=CallingConvention.Cdecl)] public static extern IntPtr vgr_create();
+            [DllImport("dist\\vocalrider_engine.dll", CallingConvention=CallingConvention.Cdecl)] public static extern void vgr_set_param(IntPtr e, int id, float v);
+            [DllImport("dist\\vocalrider_engine.dll", CallingConvention=CallingConvention.Cdecl)] public static extern float vgr_get_param(IntPtr e, int id);
+            [DllImport("dist\\vocalrider_engine.dll", CallingConvention=CallingConvention.Cdecl)] public static extern void vgr_destroy(IntPtr e);
+          }
+          "@
+          $v = [Vgr]::vgr_api_version(); if ($v -ne 1) { throw "api version $v" }
+          $e = [Vgr]::vgr_create(); if ($e -eq [IntPtr]::Zero) { throw "create failed" }
+          [Vgr]::vgr_set_param($e, 1, -20.0); $t = [Vgr]::vgr_get_param($e, 1)
+          if ($t -ne -20.0) { throw "param roundtrip $t" }
+          [Vgr]::vgr_set_param($e, 1, 99.0); $t = [Vgr]::vgr_get_param($e, 1)
+          if ($t -ne -6.0) { throw "param clamp $t" }
+          [Vgr]::vgr_destroy($e)
+          Write-Host "engine smoke test OK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VocalRider-Setup
+          path: installer/Output/*.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VocalRider-portable
+          path: dist/

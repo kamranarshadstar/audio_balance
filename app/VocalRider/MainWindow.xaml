@@ -1,0 +1,260 @@
+<Window x:Class="VocalRider.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:VocalRider.Controls"
+        Title="VocalRider" Width="1120" Height="760" MinWidth="960" MinHeight="640"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen"
+        Icon="pack://application:,,,/Assets/VocalRider.ico">
+
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshDevicesCommand}"/>
+    </Window.InputBindings>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Margin="0,0,0,14">
+            <ToggleButton DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Padding="16,8"
+                          IsChecked="{Binding IsPowered}" ToolTip="Start / stop processing">
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="M 6 0 L 6 7 M 2.5 2.5 A 5 5 0 1 0 9.5 2.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                          StrokeThickness="1.8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,8,0"/>
+                    <TextBlock Text="Processing"/>
+                </StackPanel>
+            </ToggleButton>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Image Source="pack://application:,,,/Assets/VocalRider.ico" Width="28" Height="28" Margin="0,0,10,0"/>
+                <TextBlock Text="VocalRider" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Border CornerRadius="10" Padding="10,3" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="#1A3A31"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                                    <Setter Property="Background" Value="#4A3A1A"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding StateLabel}" FontSize="12" FontWeight="SemiBold">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Routing -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="AUDIO SOURCE" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                <ComboBox Grid.Row="1" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}"
+                          DisplayMemberPath="Display"
+                          ToolTip="What VocalRider listens to. Tip: route your player to a virtual cable (e.g. 'CABLE Input') and pick 'Input: CABLE Output' here."/>
+                <TextBlock Grid.Column="2" Text="OUTPUT DEVICE" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                <ComboBox Grid.Column="2" Grid.Row="1" ItemsSource="{Binding Outputs}" SelectedItem="{Binding SelectedOutput}"
+                          DisplayMemberPath="Display"
+                          ToolTip="Where the processed audio plays: speakers, headphones, USB DAC or a Bluetooth device."/>
+                <StackPanel Grid.Column="3" Grid.Row="1" Orientation="Horizontal" Margin="12,0,0,0">
+                    <Button Content="Refresh" Command="{Binding RefreshDevicesCommand}" ToolTip="Re-scan devices and applications (F5)"/>
+                    <ToggleButton Style="{StaticResource PillToggle}" Content="Test tone" IsChecked="{Binding TestTone}"
+                                  ToolTip="440 Hz tone alternating left/right every second, played on the output device"/>
+                    <ToggleButton Style="{StaticResource PillToggle}" Content="Bypass" IsChecked="{Binding Bypass}"
+                                  Tag="{StaticResource WarnBrush}" ToolTip="Pass audio through unprocessed (Ctrl+Alt+B)"/>
+                    <ToggleButton Style="{StaticResource PillToggle}" Content="Mute" IsChecked="{Binding Mute}"
+                                  Tag="{StaticResource DangerBrush}" ToolTip="Silence the output (Ctrl+Alt+M)"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main area -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="400"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Meters + fader -->
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="LEVELS  ·  bar = loudness (LUFS)  ·  line = peak (dBFS)  ·  dashed = target" Style="{StaticResource CardTitle}"/>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <c:LevelMeter Margin="6,4" Level="{Binding InputLufs}" Peak="{Binding InputPeak}"/>
+                        <c:LevelMeter Grid.Column="1" Margin="6,4" Level="{Binding VocalLufs}" Target="{Binding TargetLufs}"/>
+                        <c:LevelMeter Grid.Column="2" Margin="6,4" Level="{Binding BackingLufs}" BarBrush="{StaticResource BackingBarBrush}"/>
+                        <c:LevelMeter Grid.Column="3" Margin="6,4" Level="{Binding OutputLufs}" Peak="{Binding OutputPeak}"/>
+                        <TextBlock Grid.Row="1" Text="Input" HorizontalAlignment="Center" Style="{StaticResource Hint}" Margin="18,6,0,0"/>
+                        <StackPanel Grid.Row="1" Grid.Column="1" HorizontalAlignment="Center" Orientation="Horizontal" Margin="18,6,0,0">
+                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource ControlHoverBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding VocalActive}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource AccentBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="Vocal" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Backing" HorizontalAlignment="Center" Style="{StaticResource Hint}" Margin="18,6,0,0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="3" Text="Output" HorizontalAlignment="Center" Style="{StaticResource Hint}" Margin="18,6,0,0"/>
+                    </Grid>
+
+                    <DockPanel Grid.Row="2" Margin="0,18,0,0">
+                        <TextBlock DockPanel.Dock="Left" Text="GAIN RIDER" Style="{StaticResource CardTitle}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Limiter " Style="{StaticResource Hint}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding LimiterText}" Style="{StaticResource ParamValue}" Foreground="{StaticResource WarnBrush}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding GainText}" FontSize="30" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI"
+                                   HorizontalAlignment="Center"/>
+                    </DockPanel>
+                    <c:GainFader Grid.Row="3" Height="70" Margin="0,4,0,0" GainDb="{Binding GainDb}"
+                                 MaxBoostDb="{Binding MaxBoostDb}" MaxCutDb="{Binding MaxCutDb}" Active="{Binding VocalActive}"/>
+                </Grid>
+            </Border>
+
+            <!-- Controls -->
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16,14,6,14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="PRESET" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Reset" Margin="8,0,0,0" Command="{Binding ResetPresetCommand}"
+                                    ToolTip="Restore the preset's original values"/>
+                            <ComboBox ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding PresetDescription}" Style="{StaticResource Hint}" Margin="0,6,0,14"/>
+
+                        <TextBlock Text="RIDING MODE" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                        <Border Background="{StaticResource ControlBrush}" CornerRadius="8" Margin="0,0,0,14">
+                            <UniformGrid Columns="2">
+                                <RadioButton Style="{StaticResource Segment}" GroupName="mode" IsChecked="{Binding IsStaticMode}"
+                                             Content="Static target level"
+                                             ToolTip="Keep the vocal at a fixed loudness (whole mix is ridden)."/>
+                                <RadioButton Style="{StaticResource Segment}" GroupName="mode" IsChecked="{Binding IsRelativeMode}"
+                                             Content="Relative to music"
+                                             ToolTip="Keep the vocal a fixed amount above the backing music (only the vocal is ridden)."/>
+                            </UniformGrid>
+                        </Border>
+
+                        <c:LabeledSlider Title="Target vocal level" Unit="LUFS" Minimum="-40" Maximum="-6" Step="0.5"
+                                         Value="{Binding TargetLufs}" IsEnabled="{Binding IsStaticMode}"
+                                         Help="Loudness the vocal is ridden toward. -16 to -20 LUFS suits most listening."/>
+                        <c:LabeledSlider Title="Vocal above backing" Unit="dB" Minimum="-12" Maximum="12" Step="0.5" ShowSign="True"
+                                         Value="{Binding RelativeOffsetDb}" IsEnabled="{Binding IsRelativeMode}"
+                                         Help="Relative mode: how far the vocal should sit above the music."/>
+                        <c:LabeledSlider Title="Max boost" Unit="dB" Minimum="0" Maximum="24" Step="0.5" ShowSign="True"
+                                         Value="{Binding MaxBoostDb}"
+                                         Help="Most the fader may push up. Keeps breaths and room tone from being blown up."/>
+                        <c:LabeledSlider Title="Max cut" Unit="dB" Minimum="0" Maximum="24" Step="0.5"
+                                         Value="{Binding MaxCutDb}" Help="Most the fader may pull down."/>
+                        <c:LabeledSlider Title="Fader speed" Unit="dB/s" Minimum="0.5" Maximum="60" Step="0.5"
+                                         Value="{Binding SpeedDbPerSec}"
+                                         Help="How fast the virtual engineer moves the fader. 3-8 dB/s sounds natural; faster reacts to single words."/>
+                        <c:LabeledSlider Title="Smoothness (detector window)" Unit="ms" Format="0" Minimum="50" Maximum="3000" Step="25"
+                                         Value="{Binding WindowMs}"
+                                         Help="Length of the loudness window. Longer = calmer, phrase-level riding; shorter = syllable-level."/>
+                        <c:LabeledSlider Title="Noise floor / silence threshold" Unit="LUFS" Format="0" Minimum="-90" Maximum="-20" Step="1"
+                                         Value="{Binding GateLufs}"
+                                         Help="Below this the vocal counts as absent and the fader holds still, so pauses and room noise are never boosted."/>
+                        <c:LabeledSlider Title="Tolerance (dead-band)" Unit="dB" Minimum="0" Maximum="3" Step="0.25"
+                                         Value="{Binding ToleranceDb}"
+                                         Help="Ignore deviations smaller than this so the fader does not hunt."/>
+                        <c:LabeledSlider Title="Vocal isolation strictness" Format="0.00" Minimum="0" Maximum="1" Step="0.05"
+                                         Value="{Binding Separation}"
+                                         Help="How centred/coherent content must be to count as vocal. Raise for wide mixes; lower for mono or narrow sources."/>
+                        <c:LabeledSlider Title="Look-ahead" Unit="ms" Format="0" Minimum="0" Maximum="50" Step="1"
+                                         Value="{Binding LookaheadMs}"
+                                         Help="Lets the rider react just before a phrase starts. Adds this much latency."/>
+
+                        <TextBlock Text="OUTPUT" Style="{StaticResource CardTitle}" Margin="0,8,0,8"/>
+                        <CheckBox Style="{StaticResource Switch}" Content="Safety limiter" IsChecked="{Binding LimiterOn}"/>
+                        <c:LabeledSlider Title="Limiter ceiling" Unit="dBFS" Minimum="-12" Maximum="0" Step="0.5"
+                                         Value="{Binding LimiterCeilingDb}" IsEnabled="{Binding LimiterOn}"
+                                         Help="Peaks never exceed this level. -1 to -2 dBFS leaves room for Bluetooth codecs."/>
+                        <c:LabeledSlider Title="Output gain" Unit="dB" Minimum="-24" Maximum="12" Step="0.5" ShowSign="True"
+                                         Value="{Binding OutputGainDb}"/>
+                        <c:LabeledSlider Title="Buffer (latency)" Unit="ms" Format="0" Minimum="5" Maximum="500" Step="5"
+                                         Value="{Binding BufferMs}"
+                                         Help="Jitter buffer between the source and output clocks. Raise it (60-120 ms) if Bluetooth crackles."/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,-4,0,12"
+                                   Visibility="{Binding IsBluetoothOutput, Converter={StaticResource BoolToVis}}"
+                                   Text="Bluetooth output: 60-120 ms buffer and a -2 dBFS ceiling avoid crackles and codec clipping. Avoid the 'Hands-Free' device - it is low-quality mono."/>
+
+                        <TextBlock Text="APP" Style="{StaticResource CardTitle}" Margin="0,8,0,8"/>
+                        <CheckBox Style="{StaticResource Switch}" Content="Start processing when the app opens" IsChecked="{Binding StartOnLaunch}"/>
+                        <CheckBox Style="{StaticResource Switch}" Content="Minimize to system tray" IsChecked="{Binding MinimizeToTray}"/>
+                        <CheckBox Style="{StaticResource Switch}" Content="Close button keeps running in tray" IsChecked="{Binding CloseToTray}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- Status bar -->
+        <DockPanel Grid.Row="3" Margin="2,12,2,0">
+            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Hint}" Text="Hotkeys: Ctrl+Alt+B bypass · Ctrl+Alt+M mute"/>
+            <StackPanel>
+                <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding LatencyText}" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

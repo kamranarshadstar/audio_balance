@@ -37,10 +37,17 @@ public:
         active_ = false;
     }
 
-    // Called once per detector block. Returns the new gain in dB.
+    // Called once per detector block. Presence is derived from the levels. Returns gain in dB.
     float update(const RiderSettings& s, float vocalLufs, float backingLufs, float mixLufs)
     {
-        const bool vocalPresent = vocalLufs > s.gateLufs && vocalLufs > mixLufs + s.presenceDb;
+        const bool present = vocalLufs > s.gateLufs && vocalLufs > mixLufs + s.presenceDb;
+        return updateWithPresence(s, vocalLufs, backingLufs, present);
+    }
+
+    // Variant with externally decided presence (the Processor gates per block). vocalLufs should
+    // then be a gated loudness that only contains blocks where the vocal was present.
+    float updateWithPresence(const RiderSettings& s, float vocalLufs, float backingLufs, bool vocalPresent)
+    {
         active_ = vocalPresent;
 
         if (vocalPresent) {

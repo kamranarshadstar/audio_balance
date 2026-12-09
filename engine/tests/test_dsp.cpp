@@ -428,6 +428,46 @@ static void testProcessorBypassAndSilence()
     CHECK(std::fabs(pr2.meters().gainDb.load()) < 1e-3f, "gain moved on silence");
 }
 
+// Regression: the fader must not creep up during pauses after a loud phrase (silence diluting
+// the loudness window used to make phrase tails look quiet).
+static void testProcessorHoldsInPauses()
+{
+    const double fs = 48000;
+    Processor pr;
+    pr.prepare(fs);
+    auto p = defaults();
+    p[VGR_P_TARGET_LUFS] = -18;
+    p[VGR_P_MAX_BOOST_DB] = 6;
+    p[VGR_P_MAX_CUT_DB] = 12;
+    p[VGR_P_SPEED_DB_S] = 12;
+    p[VGR_P_WINDOW_MS] = 300;
+    std::mt19937 rng(7);
+    std::normal_distribution<float> g(0, 0.003f);
+    std::vector<float> buf(2 * 480);
+    double phase = 0;
+    float maxAimChangeInPause = 0, prevAim = 0;
+    for (int blk = 0; blk < 800; ++blk) { // 8 s of 10 ms blocks
+        const double t = blk * 0.01;
+        const bool phrase = static_cast<int>(t) % 2 == 0 && std::fmod(t, 1.0) < 0.8;
+        const float amp = phrase ? (static_cast<int>(t / 2) % 2 == 0 ? 0.03f : 0.3f) : 0.0f;
+        for (int i = 0; i < 480; ++i) {
+            float v = amp * (float)std::sin(phase);
+            phase += 2 * kPi * 220 / fs;
+            buf[2 * i] = v + g(rng);
+            buf[2 * i + 1] = v + g(rng);
+        }
+        pr.process(buf.data(), buf.data(), 480, p);
+        const float aim = pr.rider().aimDb();
+        // Pause well after a phrase ended (allow 100 ms for latency + look-ahead).
+        const bool deepPause = !phrase && std::fmod(t, 1.0) > 0.9;
+        const bool longPause = static_cast<int>(t) % 2 == 1 && std::fmod(t, 1.0) > 0.1;
+        if (deepPause || longPause) maxAimChangeInPause = std::max(maxAimChangeInPause, std::fabs(aim - prevAim));
+        prevAim = aim;
+    }
+    CHECK(maxAimChangeInPause < 1e-6f, "rider re-aimed by %.3f dB during a pause", maxAimChangeInPause);
+    CHECK(pr.meters().gainDb.load() < -5.0f, "loud phrase should have been cut: %f", pr.meters().gainDb.load());
+}
+
 int main()
 {
     struct T { const char* name; std::function<void()> fn; } tests[] = {
@@ -442,6 +482,7 @@ int main()
         {"processor static mode", testProcessorStaticMode},
         {"processor relative mode", testProcessorRelativeMode},
         {"processor bypass & silence", testProcessorBypassAndSilence},
+        {"processor holds in pauses", testProcessorHoldsInPauses},
     };
     for (auto& t : tests) {
         int before = g_failures;

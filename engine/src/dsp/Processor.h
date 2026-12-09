@@ -38,7 +38,7 @@ public:
         rider_.prepare(static_cast<double>(blockSize_) / sampleRate);
         limiter_.prepare(sampleRate, 2.0f, 80.0f);
         for (auto* k : {&kvL_, &kvR_, &kbL_, &kbR_, &kdL_, &kdR_, &koL_, &koR_}) k->prepare(sampleRate);
-        for (auto* s : {&vocalWin_, &backWin_, &mixWin_, &outWin_}) s->prepare();
+        for (auto* s : {&vocalWin_, &gatedVocalWin_, &backWin_, &mixWin_, &outWin_}) s->prepare();
         laSize_ = static_cast<int>(sampleRate * kMaxLookaheadMs / 1000.0) + 2;
         la_.assign(static_cast<size_t>(laSize_) * 4, 0.0f);
         smoothCoef_ = static_cast<float>(1.0 - std::exp(-1.0 / (0.02 * sampleRate)));
@@ -53,7 +53,9 @@ public:
         rider_.reset();
         limiter_.reset();
         for (auto* k : {&kvL_, &kvR_, &kbL_, &kbR_, &kdL_, &kdR_, &koL_, &koR_}) k->reset();
-        for (auto* s : {&vocalWin_, &backWin_, &mixWin_, &outWin_}) s->reset();
+        for (auto* s : {&vocalWin_, &gatedVocalWin_, &backWin_, &mixWin_, &outWin_}) s->reset();
+        gatedCount_ = 0;
+        hang_ = 0;
         std::fill(la_.begin(), la_.end(), 0.0f);
         laPos_ = 0;
         blockCount_ = 0;
@@ -200,17 +202,36 @@ private:
     void endBlock()
     {
         const double n = static_cast<double>(blockCount_);
-        vocalWin_.push(accV_ / n);
+        const double blockV = accV_ / n, blockD = accD_ / n;
+        vocalWin_.push(blockV);
         backWin_.push(accB_ / n);
-        mixWin_.push(accD_ / n);
+        mixWin_.push(blockD);
         outWin_.push(accO_ / n);
         accV_ = accB_ = accD_ = accO_ = 0.0;
         blockCount_ = 0;
 
+        // Gated vocal loudness (BS.1770-style): only blocks where the vocal is really present
+        // enter the rider's window, so pauses and decaying phrase tails never dilute the
+        // measurement and drag the fader up while nobody is singing.
+        const float vBlock = powerToLufs(blockV);
+        const float mixBlock = powerToLufs(blockD);
+        const float gated = gatedCount_ > 0 ? gatedVocalWin_.lufs(std::min(windowBlocks_, gatedCount_)) : kSilenceDb;
+        const bool blockActive = vBlock > settings_.gateLufs && vBlock > mixBlock + settings_.presenceDb &&
+                                 (gatedCount_ == 0 || vBlock > gated - kRelativeGateDb);
+        if (blockActive) {
+            gatedVocalWin_.push(blockV);
+            gatedCount_ = std::min(gatedCount_ + 1, SlidingLoudness::kMaxBlocks);
+            hang_ = kHangBlocks;
+        } else if (hang_ > 0) {
+            --hang_;
+        }
+        const bool present = blockActive || hang_ > 0;
+
         const float vocal = vocalWin_.lufs(windowBlocks_);
         const float back = backWin_.lufs(windowBlocks_);
-        const float mix = mixWin_.lufs(windowBlocks_);
-        const float gDb = rider_.update(settings_, vocal, back, mix);
+        const float riderVocal = gatedCount_ > 0 ? gatedVocalWin_.lufs(std::min(windowBlocks_, gatedCount_)) : kSilenceDb;
+        // Only re-aim on blocks that actually contain vocal; during the hang the fader just glides.
+        const float gDb = rider_.updateWithPresence(settings_, riderVocal, back, blockActive);
         const float target = dbToLin(gDb);
         gainInc_ = (target - gainLin_) / static_cast<float>(blockSize_);
 
@@ -226,11 +247,14 @@ private:
         meters_.backingLufs.store(back, std::memory_order_relaxed);
         meters_.outLufs.store(outWin_.lufs(40), std::memory_order_relaxed);
         meters_.gainDb.store(gDb, std::memory_order_relaxed);
-        meters_.vocalActive.store(rider_.vocalActive() ? 1 : 0, std::memory_order_relaxed);
+        meters_.vocalActive.store(present ? 1 : 0, std::memory_order_relaxed);
         const float gr = limiter_.takeGainReductionDb();
         const float prevGr = meters_.limiterGrDb.load(std::memory_order_relaxed);
         meters_.limiterGrDb.store(std::max(gr, prevGr - decay), std::memory_order_relaxed);
     }
+
+    static constexpr float kRelativeGateDb = 20.0f; // ignore blocks this far below the running vocal level
+    static constexpr int kHangBlocks = 15;          // 150 ms "vocal present" hang for the indicator
 
     bool prepared_ = false;
     double rate_ = 48000.0;
@@ -239,7 +263,8 @@ private:
     RiderSettings settings_;
     LookaheadLimiter limiter_;
     KWeighting kvL_, kvR_, kbL_, kbR_, kdL_, kdR_, koL_, koR_;
-    SlidingLoudness vocalWin_, backWin_, mixWin_, outWin_;
+    SlidingLoudness vocalWin_, gatedVocalWin_, backWin_, mixWin_, outWin_;
+    int gatedCount_ = 0, hang_ = 0;
     std::vector<float> la_;
     int laSize_ = 1, laPos_ = 0;
     int blockSize_ = 480, blockCount_ = 0, windowBlocks_ = 40;

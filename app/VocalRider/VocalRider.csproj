@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <ApplicationIcon>Assets\VocalRider.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>VocalRider</AssemblyName>
+    <RootNamespace>VocalRider</RootNamespace>
+    <Product>VocalRider</Product>
+    <Description>Real-time vocal gain rider and audio router</Description>
+    <Version>1.0.0</Version>
+    <TieredPGO>true</TieredPGO>
+    <!-- Engine DLL built by CMake (see build.ps1). Override with -p:EngineDll=... -->
+    <EngineDll Condition="'$(EngineDll)' == ''">$(MSBuildThisFileDirectory)..\..\build\engine\Release\vocalrider_engine.dll</EngineDll>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\VocalRider.ico" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(EngineDll)')">
+    <None Include="$(EngineDll)" Link="vocalrider_engine.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
