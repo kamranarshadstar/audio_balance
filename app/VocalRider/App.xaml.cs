@@ -3,6 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Threading;
 using System.Windows;
+using System.Windows.Interop;
 using VocalRider.Models;
 using VocalRider.Native;
 using VocalRider.Services;
@@ -67,6 +68,8 @@ namespace VocalRider
             _tray.ExitRequested += (_, _) => _window.ExitApp();
             _vm.TransportChanged += (_, _) => _tray.Update(_vm.IsPowered, _vm.Bypass, _vm.Mute);
 
+            // Create the HWND now so global hotkeys work even when starting hidden in the tray.
+            new WindowInteropHelper(_window).EnsureHandle();
             bool startHidden = Array.Exists(e.Args, a => string.Equals(a, "--tray", StringComparison.OrdinalIgnoreCase));
             if (!startHidden) _window.Show();
 
