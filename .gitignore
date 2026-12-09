@@ -1,0 +1,9 @@
+build/
+out/
+dist/
+bin/
+obj/
+*.user
+.vs/
+*.suo
+installer/Output/
