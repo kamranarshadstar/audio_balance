@@ -1,56 +1,64 @@
 # Audio routing
 
-VocalRider **listens** to a source and **plays** the processed result on an output device. To hear *only* the processed audio, the source audio must not also play straight to that same output. Pick the setup below that fits.
+**No extra software is needed.** VocalRider captures audio directly from Windows apps, silences their original sound while it runs, and plays the processed version on the output you choose. Stopping or quitting VocalRider gives every app its own sound back.
 
-## Source types
+Requirements: Windows 10 version 2004 (May 2020 update) or newer, or Windows 11.
 
-| Source in the dropdown | What it captures | Notes |
-|---|---|---|
-| `Input: CABLE Output` (any recording device) | Everything sent to a virtual cable, or a mic/line input | **Recommended.** Clean routing, and you only hear the processed signal. |
-| `App: <name>` | One application and its child processes | Windows 10 2004+. The app keeps playing on its own device as well. |
-| `Loopback: <device>` | Everything playing on that playback device | The output must be a *different* device; the same device would create a feedback loop and is refused. |
-| `All system audio except VocalRider` | Everything except VocalRider's own output | Windows 10 2004+. Quick to test, but you will also hear the original on that device unless it is routed elsewhere. |
+## Everyday setup
 
-## Setup A: virtual cable (recommended)
+1. **Audio source:** `All system audio (recommended)`. To process only one program, pick `App: <name>` instead; apps currently making sound show "(playing)". Press **Refresh** if your app isn't listed yet.
+2. **Output device:** your speakers, headphones, USB DAC or Bluetooth device. "Default playback device" follows whatever Windows currently uses.
+3. Leave **Hear only the processed sound** switched on.
+4. Press **Processing** (top right) if it isn't already on.
 
-1. Install **VB-CABLE** (free) from vb-audio.com and reboot if asked.
-2. Send the audio to the cable:
-   * **All apps:** *Settings → System → Sound → Output*, then choose **CABLE Input**.
-   * **One app only:** *Settings → System → Sound → Volume mixer* (Windows 11) or *App volume and device preferences* (Windows 10). Set that app's output to **CABLE Input**.
-3. In VocalRider:
-   * **Audio source:** `Input: CABLE Output (VB-Audio Virtual Cable)`
-   * **Output device:** your real speakers, headphones or Bluetooth device. Do **not** choose "Default playback device" if the Windows default is now the cable.
-4. Turn on **Test tone** for a moment. You should hear a beep alternating left and right on the real device.
+That is all.
 
-The **Output** meter should now move when the app plays, and the **Vocal** meter should light up when someone sings or speaks.
+### What happens behind the scenes
 
-## Setup B: no extra software (two playback devices)
+Windows lets an app capture another app's audio *before* the volume mixer applies. VocalRider:
 
-If you have two outputs, for example HDMI monitor speakers and headphones:
+1. captures the chosen apps (or all apps except itself);
+2. mutes those apps in the Windows **Volume mixer**, so their original sound no longer reaches your speakers;
+3. plays the processed audio as VocalRider's own sound.
 
-1. Set the app (or the system default) to output to the device you are **not** listening on (turn its physical speakers off or down).
-2. VocalRider source: `Loopback: <that device>`. Output: the device you are listening on.
+While it runs you'll see those apps muted in *Settings → System → Sound → Volume mixer*. That is expected. The status bar shows how many apps are being silenced.
 
-## Setup C: one application
+The original sound comes back automatically in all of these cases:
 
-1. Source: `App: spotify.exe` (or a browser, VLC, ...). Apps currently making sound are marked "(playing)". Press **Refresh** if your app is not listed yet.
-2. Route that same app to an unused device or to the virtual cable (see Setup A, step 2, "One app only"), so its unprocessed sound does not reach your ears.
+| When | How |
+|---|---|
+| You switch processing off, switch the toggle off, or change the source | Unmuted immediately |
+| You quit VocalRider (tray → Exit) | Unmuted before exit |
+| VocalRider crashes or the PC loses power | Unmuted the next time VocalRider starts |
+| You uninstall VocalRider | The uninstaller unmutes everything |
+| The output device disappears (e.g. Bluetooth headset off) | VocalRider switches to the default device. If no output is available it unmutes the apps, so you are never left in silence |
+
+An app that **you** had already muted before starting VocalRider is left alone. Its mute is never changed. Note that its audio is still captured in "All system audio" mode.
 
 ## Bluetooth output
 
-* Choose the device's **stereo / A2DP** entry, for example "Headphones (WH-1000XM5)". Avoid the "**Hands-Free**" entry: it is a low-quality mono telephony link, and selecting it, or opening a mic on the headset, switches the headset out of stereo mode.
-* Load the **Bluetooth Headphones** preset, or set **Buffer** to 60–120 ms and the limiter ceiling to −2 dBFS. The larger buffer absorbs radio jitter, and the lower ceiling leaves headroom for the codec (SBC and AAC can clip near 0 dBFS).
-* Bluetooth adds its own 100–250 ms of codec latency, which no software can remove. If you are watching video, use your player's audio-delay setting to resync.
-* **Disconnects and sleep are handled automatically.** If the headset turns off, VocalRider switches to the default output and shows "selected output unavailable". When the headset reconnects, it moves back to it within about 2 seconds. A sample-rate change (for example when the headset switches profile) reopens the stream at the new rate with no crash and no restart needed.
-* **Crackles?** Raise **Buffer** in 20 ms steps. Check that Wi-Fi is on 5 GHz (2.4 GHz Wi-Fi competes with Bluetooth), and keep the headset within line of sight.
+* Choose the device's **stereo** entry, e.g. "Headphones (WH-1000XM5)". Avoid the "**Hands-Free**" entry: it is a low-quality mono telephone link. Opening a microphone on the headset also switches it into that mode.
+* Load the **Bluetooth Headphones** preset, or set **Buffer** to 60–120 ms and the limiter ceiling to −2 dBFS. The bigger buffer absorbs radio hiccups, and the lower ceiling avoids codec clipping.
+* Bluetooth adds its own 100–250 ms of delay, which no software can remove. When watching video, use your player's audio-delay setting if lips look out of sync.
+* **Disconnects are handled automatically.** If the headset turns off, VocalRider plays on the default device and shows "selected output unavailable". When the headset reconnects, it moves back within about 2 seconds. Sample-rate or profile changes simply reopen the stream; no restart is needed.
+* **Crackles?** Raise **Buffer** in 20 ms steps. If you can, keep Wi-Fi on 5 GHz, because 2.4 GHz Wi-Fi competes with Bluetooth.
+
+## Advanced sources
+
+These are in the source list under "Advanced". You don't normally need them.
+
+| Source | Use it when |
+|---|---|
+| `Advanced · Input: <device>` | Processing a microphone, a line-in or capture card, or a virtual cable you already use |
+| `Advanced · Loopback: <device>` | You deliberately play apps on a second device (e.g. HDMI monitor) and want VocalRider to take its mix and play it elsewhere. The output must be a different device; using the same device would loop back on itself and is refused. "Hear only the processed sound" does not apply here. |
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| "Source and output are the same device (feedback loop)" | Use a virtual cable or a different output (Setups A and B). |
-| Hearing the audio twice or a phasey "doubled" sound | The original is still playing on your listening device. Route it to the cable or another device. |
-| Meters do not move | Nothing is playing to the selected source. Loopback produces no data while a device is silent. Press **Refresh**, then check the source app's output device. |
-| "access denied" on an input device | Windows privacy settings: *Settings → Privacy & security → Microphone → Let desktop apps access your microphone*. |
-| `App:` sources fail | Per-app capture needs Windows 10 version 2004 (build 19041) or newer. Use Setup A instead. |
-| Dropouts counter rising | Raise **Buffer**. Close CPU-heavy apps. On laptops, use the "Best performance" power mode. |
+| I hear the audio twice / a phasey doubled sound | "Hear only the processed sound" is off, or an Advanced source is selected. Use `All system audio` or `App:` with the switch on. |
+| An app stayed muted after VocalRider closed | Start VocalRider once (it restores leftovers automatically), or unmute the app in *Volume mixer*. |
+| Meters don't move | Nothing is playing yet, or the chosen `App:` isn't the process that makes sound. Browsers use helper processes, so pick `All system audio` or the entry marked "(playing)". |
+| "per-application capture needs Windows 10 version 2004 or newer" | Update Windows. Older versions can still use the Advanced sources. |
+| "access denied" on an input device | *Settings → Privacy & security → Microphone → Let desktop apps access your microphone*. |
+| Dropouts counter rising | Raise **Buffer**, close CPU-heavy apps, and use the "Best performance" power mode on laptops. |

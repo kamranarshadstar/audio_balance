@@ -24,6 +24,7 @@ namespace VocalRider.Native
         Mute = 15,
         TestTone = 16,
         BufferMs = 17,
+        MuteOriginal = 18,
     }
 
     public enum SourceType
@@ -83,12 +84,13 @@ namespace VocalRider.Native
         public uint DeviceListVersion;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Message;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string OutputName;
+        public int MutedSessions;
     }
 
     internal static class EngineNative
     {
         private const string Dll = "vocalrider_engine.dll";
-        public const int ApiVersion = 1;
+        public const int ApiVersion = 2;
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         public static extern int vgr_api_version();
@@ -125,5 +127,8 @@ namespace VocalRider.Native
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         public static extern void vgr_get_status(IntPtr e, ref VgrStatus status);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        public static extern int vgr_restore_muted_sessions();
     }
 }

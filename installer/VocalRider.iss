@@ -55,7 +55,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{cmd}"; Parameters: "/C taskkill /IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "KillApp"
+Filename: "{cmd}"; Parameters: "/C taskkill /IM {#AppExe} /F"; Flags: runhidden waituntilterminated; RunOnceId: "KillApp"
+; The app was force-closed: unmute any apps it had silenced.
+Filename: "{app}\{#AppExe}"; Parameters: "--restore-audio"; Flags: runhidden waituntilterminated; RunOnceId: "RestoreAudio"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{userappdata}\{#AppName}"

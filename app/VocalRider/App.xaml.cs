@@ -27,6 +27,14 @@ namespace VocalRider
         {
             base.OnStartup(e);
 
+            // Used by the uninstaller: give every app its own sound back, then quit.
+            if (Array.Exists(e.Args, a => string.Equals(a, "--restore-audio", StringComparison.OrdinalIgnoreCase)))
+            {
+                try { EngineNative.vgr_restore_muted_sessions(); } catch (Exception) { }
+                Shutdown();
+                return;
+            }
+
             // Single instance: a second launch just brings the running window forward.
             _mutex = new Mutex(true, MutexName, out bool first);
             if (!first)

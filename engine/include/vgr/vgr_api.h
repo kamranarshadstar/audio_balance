@@ -129,6 +129,10 @@ VGR_API void VGR_CALL vgr_set_param(vgr_engine* e, int32_t id, float value);
 VGR_API float VGR_CALL vgr_get_param(vgr_engine* e, int32_t id);
 VGR_API void VGR_CALL vgr_get_status(vgr_engine* e, vgr_status* out);
 
+/* Unmutes app sessions left muted by a VocalRider run that was killed or crashed. Safe to call
+ * any time (e.g. from the uninstaller); returns 0 on success. */
+VGR_API int32_t VGR_CALL vgr_restore_muted_sessions(void);
+
 #ifdef __cplusplus
 }
 #endif

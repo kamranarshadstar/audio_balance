@@ -45,7 +45,7 @@ jobs:
             [DllImport("dist\\vocalrider_engine.dll", CallingConvention=CallingConvention.Cdecl)] public static extern void vgr_destroy(IntPtr e);
           }
           "@
-          $v = [Vgr]::vgr_api_version(); if ($v -ne 1) { throw "api version $v" }
+          $v = [Vgr]::vgr_api_version(); if ($v -ne 2) { throw "api version $v" }
           $e = [Vgr]::vgr_create(); if ($e -eq [IntPtr]::Zero) { throw "create failed" }
           [Vgr]::vgr_set_param($e, 1, -20.0); $t = [Vgr]::vgr_get_param($e, 1)
           if ($t -ne -20.0) { throw "param roundtrip $t" }

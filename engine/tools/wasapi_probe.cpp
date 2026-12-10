@@ -87,6 +87,86 @@ double captureDb(IMMDeviceEnumerator* en, int sourceType, DWORD pid, int ms)
     return 10.0 * std::log10(acc / (2.0 * frames));
 }
 
+// Sets the master volume of every session belonging to pid. Returns sessions touched.
+int setSessionVolume(IMMDeviceEnumerator* en, DWORD pid, float v)
+{
+    static constexpr GUID kIID_ISimpleAudioVolume = {0x87CE5498, 0x68D6, 0x44E5, {0x92, 0x15, 0x6D, 0xA4, 0x7E, 0xF8, 0x83, 0xD8}};
+    int n = 0;
+    ComPtr<IMMDeviceCollection> coll;
+    if (FAILED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, coll.put()))) return 0;
+    UINT cnt = 0;
+    coll->GetCount(&cnt);
+    for (UINT i = 0; i < cnt; ++i) {
+        ComPtr<IMMDevice> dev;
+        coll->Item(i, dev.put());
+        ComPtr<IAudioSessionManager2> mgr;
+        if (FAILED(dev->Activate(kIID_IAudioSessionManager2, CLSCTX_ALL, nullptr, mgr.putVoid()))) continue;
+        ComPtr<IAudioSessionEnumerator> se;
+        if (FAILED(mgr->GetSessionEnumerator(se.put()))) continue;
+        int k = 0;
+        se->GetCount(&k);
+        for (int j = 0; j < k; ++j) {
+            ComPtr<IAudioSessionControl> c;
+            se->GetSession(j, c.put());
+            ComPtr<IAudioSessionControl2> c2;
+            if (FAILED(c->QueryInterface(kIID_IAudioSessionControl2, c2.putVoid()))) continue;
+            DWORD p = 0;
+            c2->GetProcessId(&p);
+            if (p != pid) continue;
+            ComPtr<ISimpleAudioVolume> vol;
+            if (FAILED(c->QueryInterface(kIID_ISimpleAudioVolume, vol.putVoid()))) continue;
+            vol->SetMasterVolume(v, nullptr);
+            ++n;
+        }
+    }
+    return n;
+}
+
+// Measures how long a session-volume change takes to show up in process-loopback capture.
+void measureApplyLatency(IMMDeviceEnumerator* en, DWORD pid)
+{
+    CaptureStream c;
+    std::wstring err;
+    if (FAILED(openCapture(en, VGR_SRC_PROCESS, L"", pid, c, err))) return;
+    std::vector<float> st(static_cast<size_t>(c.bufferFrames) * 2 + 4096);
+    c.client->Start();
+    LARGE_INTEGER freq, t0;
+    QueryPerformanceFrequency(&freq);
+    bool changed = false;
+    const ULONGLONG end = GetTickCount64() + 1500;
+    const ULONGLONG changeAt = GetTickCount64() + 500;
+    double firstLowMs = -1, lastHighMs = -1e9;
+    while (GetTickCount64() < end) {
+        WaitForSingleObject(c.event, 20);
+        if (!changed && GetTickCount64() >= changeAt) {
+            QueryPerformanceCounter(&t0);
+            setSessionVolume(en, pid, 0.001f);
+            changed = true;
+        }
+        UINT32 packet = 0;
+        while (SUCCEEDED(c.capture->GetNextPacketSize(&packet)) && packet > 0) {
+            BYTE* data; UINT32 n; DWORD flags; UINT64 qpc = 0;
+            if (FAILED(c.capture->GetBuffer(&data, &n, &flags, nullptr, &qpc))) break;
+            double peak = 0;
+            if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
+                const UINT32 m = std::min<UINT32>(n, static_cast<UINT32>(st.size() / 2));
+                toStereo(data, m, c.format, st.data());
+                for (UINT32 i = 0; i < 2 * m; ++i) peak = std::max(peak, (double)std::fabs(st[i]));
+            }
+            if (changed) {
+                // qpc is in 100 ns units
+                const double relMs = (qpc / 1e4) - (t0.QuadPart * 1000.0 / freq.QuadPart);
+                if (peak > 0.05) lastHighMs = std::max(lastHighMs, relMs + 1000.0 * n / c.format.rate);
+                else if (peak > 0 && firstLowMs < 0) firstLowMs = relMs;
+            }
+            c.capture->ReleaseBuffer(n);
+        }
+    }
+    std::printf("  volume change -> capture: last loud audio ends %.1f ms after the call, first quiet packet at %.1f ms\n",
+                lastHighMs, firstLowMs);
+    setSessionVolume(en, pid, 1.0f);
+}
+
 int g_fail = 0;
 void expect(bool ok, const char* what, double db)
 {
@@ -128,6 +208,25 @@ int wmain(int argc, wchar_t** argv)
     Sleep(1500);
     const DWORD child = pi.dwProcessId;
     constexpr double kAudible = -40.0, kSilent = -70.0;
+
+    std::printf("Session volume vs per-app capture level (linearity):\n");
+    {
+        const float vols[] = {1.0f, 0.5f, 0.1f, 0.01f, 1e-3f, 1e-4f, 1e-5f, 1e-6f};
+        double ref = 0;
+        for (float v : vols) {
+            setSessionVolume(en.get(), child, v);
+            Sleep(200);
+            const double a = captureDb(en.get(), VGR_SRC_PROCESS, child, 700);
+            const double x = captureDb(en.get(), VGR_SRC_SYSTEM_EXCLUDE_SELF, 0, 700);
+            if (v == 1.0f) ref = a;
+            std::printf("  vol %-8g app %8.2f dBFS (delta %8.2f, expected %8.2f)   system %8.2f dBFS\n", v, a, a - ref,
+                        20 * std::log10(v), x);
+        }
+        setSessionVolume(en.get(), child, 1.0f);
+        Sleep(200);
+    }
+    measureApplyLatency(en.get(), child);
+    measureApplyLatency(en.get(), child);
 
     std::printf("Before muting:\n");
     const double spk0 = captureDb(en.get(), VGR_SRC_RENDER_LOOPBACK, 0, 1000);

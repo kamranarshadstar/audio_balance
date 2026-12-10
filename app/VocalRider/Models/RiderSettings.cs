@@ -8,10 +8,11 @@ namespace VocalRider.Models
     public sealed class RiderSettings
     {
         // Routing
-        public int SourceType { get; set; } = 0;
+        public int SourceType { get; set; } = 3; // all system audio except VocalRider
         public string SourceDeviceId { get; set; } = string.Empty;
         public string SourceProcessName { get; set; } = string.Empty;
         public string OutputDeviceId { get; set; } = string.Empty;
+        public bool MuteOriginal { get; set; } = true;
 
         // Rider
         public string Preset { get; set; } = "Live Streams & Videos";

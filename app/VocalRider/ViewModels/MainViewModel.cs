@@ -84,6 +84,7 @@ namespace VocalRider.ViewModels
                 _s.SourceType = (int)value.Type;
                 _s.SourceDeviceId = value.DeviceId;
                 _s.SourceProcessName = value.ProcessName;
+                OnPropertyChanged(nameof(CanMuteOriginal));
                 ScheduleSave();
             }
         }
@@ -104,6 +105,21 @@ namespace VocalRider.ViewModels
 
         public bool IsBluetoothOutput => SelectedOutput?.IsBluetooth == true;
 
+        /// <summary>Silencing the original works for app / all-system sources (captured before the mixer).</summary>
+        public bool CanMuteOriginal => SelectedSource?.Type is SourceType.Process or SourceType.SystemExcludeSelf;
+
+        public bool MuteOriginal
+        {
+            get => _s.MuteOriginal;
+            set
+            {
+                _s.MuteOriginal = value;
+                _engine.Set(Param.MuteOriginal, value);
+                OnPropertyChanged();
+                ScheduleSave();
+            }
+        }
+
         private void ApplySource(SourceOption o) => _engine.SetSource(o.Type, o.DeviceId, o.Pid);
 
         public async Task RefreshDevicesAsync()
@@ -117,13 +133,13 @@ namespace VocalRider.ViewModels
 
                 var sources = new List<SourceOption>
                 {
-                    new("All system audio except VocalRider", SourceType.SystemExcludeSelf, "", 0, "", "System"),
-                    new("Loopback: default playback device", SourceType.RenderLoopback, "", 0, "", "Playback loopback"),
+                    new("All system audio  (recommended)", SourceType.SystemExcludeSelf, "", 0, "", "System"),
                 };
-                sources.AddRange(render.Select(d => new SourceOption("Loopback: " + d.Name, SourceType.RenderLoopback, d.Id, 0, "", "Playback loopback")));
-                sources.AddRange(capture.Select(d => new SourceOption("Input: " + d.Name, SourceType.CaptureDevice, d.Id, 0, "", "Recording devices")));
                 sources.AddRange(apps.Select(a => new SourceOption(
                     $"App: {a.Name}{(a.Active ? "  (playing)" : "")}", SourceType.Process, "", a.Pid, a.Name, "Applications")));
+                sources.Add(new("Advanced · Loopback: default playback device", SourceType.RenderLoopback, "", 0, "", "Playback loopback"));
+                sources.AddRange(render.Select(d => new SourceOption("Advanced · Loopback: " + d.Name, SourceType.RenderLoopback, d.Id, 0, "", "Playback loopback")));
+                sources.AddRange(capture.Select(d => new SourceOption("Advanced · Input: " + d.Name, SourceType.CaptureDevice, d.Id, 0, "", "Recording devices")));
 
                 var outputs = new List<OutputOption> { new("Default playback device (follows Windows)", "", false) };
                 outputs.AddRange(render.Select(d => new OutputOption(
@@ -140,12 +156,13 @@ namespace VocalRider.ViewModels
                 SourceOption? src = prevSource != null ? Sources.FirstOrDefault(prevSource.SameAs) : null;
                 src ??= Sources.FirstOrDefault(o => (int)o.Type == _s.SourceType && o.DeviceId == _s.SourceDeviceId &&
                                                     (o.Type != SourceType.Process || o.ProcessName == _s.SourceProcessName));
-                src ??= Sources[1];
+                src ??= Sources[0];
                 OutputOption? outp = Outputs.FirstOrDefault(o => o.DeviceId == _s.OutputDeviceId) ?? Outputs[0];
                 _selectedSource = src;
                 _selectedOutput = outp;
                 _suppressRouting = false;
                 OnPropertyChanged(nameof(SelectedSource));
+                OnPropertyChanged(nameof(CanMuteOriginal));
                 OnPropertyChanged(nameof(SelectedOutput));
                 OnPropertyChanged(nameof(IsBluetoothOutput));
 
@@ -295,6 +312,7 @@ namespace VocalRider.ViewModels
             _engine.Set(Param.LimiterCeilingDb, _s.LimiterCeilingDb);
             _engine.Set(Param.OutputGainDb, _s.OutputGainDb);
             _engine.Set(Param.BufferMs, _s.BufferMs);
+            _engine.Set(Param.MuteOriginal, _s.MuteOriginal);
         }
 
         private void RaiseAllParams()
@@ -371,7 +389,9 @@ namespace VocalRider.ViewModels
                 _ => "Stopped",
             };
             HasProblem = state is EngineState.WaitingForDevice or EngineState.Error || st.UsingFallbackOutput != 0;
-            StatusText = st.Message;
+            StatusText = st.Message + (running && st.MutedSessions > 0
+                ? $" · original sound of {st.MutedSessions} app(s) silenced while VocalRider plays the processed version"
+                : "");
             LatencyText = running
                 ? $"{st.CaptureRate / 1000.0:0.#} kHz → {st.RenderRate / 1000.0:0.#} kHz · ~{st.LatencyMs:0} ms latency · " +
                   $"out: {st.OutputName}" + (st.Underruns > 0 ? $" · dropouts {st.Underruns}" : "") +

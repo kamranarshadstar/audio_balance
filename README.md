@@ -22,12 +22,13 @@ VocalRider captures Windows audio as it plays, from the whole system, one app, o
 
 ## Quick start (users)
 
-1. Run `VocalRider-Setup-1.0.0.exe`. The app and its runtime are self-contained, so nothing else needs installing.
-2. Set up the routing. The original audio has to stop playing directly to your speakers, otherwise you hear it twice. See [docs/AUDIO_ROUTING.md](docs/AUDIO_ROUTING.md). The usual setup:
-   * Install the free **VB-CABLE** virtual audio device.
-   * In Windows, set the player app (or the system default output) to **CABLE Input**.
-   * In VocalRider, set **Audio source** to `Input: CABLE Output` and **Output device** to your headphones, speakers or Bluetooth device.
-3. Pick a preset (*Karaoke / Sing-Along*, *Podcast / Speech*, *Live Streams & Videos* or *Bluetooth Headphones*) and adjust the settings. See [docs/TUNING.md](docs/TUNING.md).
+Nothing else to install: no virtual cables, no drivers.
+
+1. Run `VocalRider-Setup-1.0.0.exe`. It is self-contained and needs Windows 10 version 2004 or newer, or Windows 11.
+2. Set **Audio source** to `All system audio (recommended)`, or to `App: <name>` to process just one program.
+3. Set **Output device** to your speakers, headphones or Bluetooth device.
+4. Leave **Hear only the processed sound** on. VocalRider mutes the original app audio in the Windows volume mixer while it plays the processed version, and unmutes it when you stop or exit. It does the same after a crash and when you uninstall. See [docs/AUDIO_ROUTING.md](docs/AUDIO_ROUTING.md).
+5. Pick a preset (*Karaoke / Sing-Along*, *Podcast / Speech*, *Live Streams & Videos*, *Bluetooth Headphones*), then fine-tune it ([docs/TUNING.md](docs/TUNING.md)).
 
 ## Building from source
 
@@ -81,5 +82,5 @@ build.ps1                   one-shot Windows build
 ## Documentation
 
 * [Architecture & DSP design](docs/ARCHITECTURE.md)
-* [Audio routing: virtual cable, per-app capture, Bluetooth](docs/AUDIO_ROUTING.md)
+* [Audio routing: built-in app capture, Bluetooth, troubleshooting](docs/AUDIO_ROUTING.md)
 * [Tuning the gain rider](docs/TUNING.md)

@@ -2,6 +2,7 @@
 #include "Engine.h"
 
 #include <new>
+#include <thread>
 
 using vgr::win::Engine;
 
@@ -77,6 +78,26 @@ VGR_API void VGR_CALL vgr_get_status(vgr_engine* e, vgr_status* out)
 {
     if (!e || !out) return;
     try { e->impl.getStatus(out); } catch (...) {}
+}
+
+VGR_API int32_t VGR_CALL vgr_restore_muted_sessions(void)
+{
+    try {
+        int32_t rc = -1;
+        std::thread t([&] {
+            vgr::win::CoInit com;
+            vgr::win::ComPtr<IMMDeviceEnumerator> en;
+            if (SUCCEEDED(CoCreateInstance(vgr::win::kCLSID_MMDeviceEnumerator, nullptr, CLSCTX_ALL,
+                                           vgr::win::kIID_IMMDeviceEnumerator, en.putVoid()))) {
+                vgr::win::SessionMuter::recoverFromPreviousRun(en.get());
+                rc = 0;
+            }
+        });
+        t.join();
+        return rc;
+    } catch (...) {
+        return -2;
+    }
 }
 
 } // extern "C"
