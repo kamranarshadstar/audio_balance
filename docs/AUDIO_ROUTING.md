@@ -1,6 +1,6 @@
 # Audio routing
 
-**No extra software is needed.** VocalRider captures audio directly from Windows apps, silences their original sound while it runs, and plays the processed version on the output you choose. Stopping or quitting VocalRider gives every app its own sound back.
+**No extra software is needed.** VocalRider captures audio directly from Windows apps, turns their original sound down to inaudible while it runs, and plays the processed version on the output you choose. Stopping or quitting VocalRider gives every app its own sound back.
 
 Requirements: Windows 10 version 2004 (May 2020 update) or newer, or Windows 11.
 
@@ -15,25 +15,26 @@ That is all.
 
 ### What happens behind the scenes
 
-Windows lets an app capture another app's audio *before* the volume mixer applies. VocalRider:
+VocalRider:
 
-1. captures the chosen apps (or all apps except itself);
-2. mutes those apps in the Windows **Volume mixer**, so their original sound no longer reaches your speakers;
-3. plays the processed audio as VocalRider's own sound.
+1. captures the chosen apps (or all apps except itself) with Windows per-app loopback capture;
+2. turns each of those apps down to **0.001 %** of its own volume (−100 dB) in the Windows **Volume mixer**. At that level the original sound is completely inaudible on your speakers;
+3. multiplies the captured audio back up by exactly the same amount. The switch happens at the exact moment the volume change takes effect, so nothing jumps. Windows applies app volume as an exact multiplication, which VocalRider's automated tests verify, so the processed audio is identical to the original;
+4. plays the processed audio as VocalRider's own sound.
 
-While it runs you'll see those apps muted in *Settings → System → Sound → Volume mixer*. That is expected. The status bar shows how many apps are being silenced.
+While it runs you'll see those apps' sliders at (almost) zero in *Settings → System → Sound → Volume mixer*. That is expected. The status bar shows how many apps are being silenced. If you or an app changes an app's volume while VocalRider runs, VocalRider adopts that as the app's new volume and restores it later.
 
-The original sound comes back automatically in all of these cases:
+The original volume comes back automatically in all of these cases:
 
 | When | How |
 |---|---|
-| You switch processing off, switch the toggle off, or change the source | Unmuted immediately |
-| You quit VocalRider (tray → Exit) | Unmuted before exit |
-| VocalRider crashes or the PC loses power | Unmuted the next time VocalRider starts |
-| You uninstall VocalRider | The uninstaller unmutes everything |
-| The output device disappears (e.g. Bluetooth headset off) | VocalRider switches to the default device. If no output is available it unmutes the apps, so you are never left in silence |
+| You switch processing off, switch the toggle off, or change the source | Restored immediately |
+| You quit VocalRider (tray → Exit) | Restored before exit |
+| VocalRider crashes or the PC loses power | Restored the next time VocalRider starts |
+| You uninstall VocalRider | The uninstaller restores everything |
+| The output device disappears (e.g. Bluetooth headset off) | VocalRider switches to the default device. If no output is available for 3 seconds it restores the apps, so you are never left in silence |
 
-An app that **you** had already muted before starting VocalRider is left alone. Its mute is never changed. Note that its audio is still captured in "All system audio" mode.
+An app's **mute** setting is never touched. An app you had muted yourself stays muted, and it is also silent to VocalRider.
 
 ## Bluetooth output
 
@@ -57,7 +58,7 @@ These are in the source list under "Advanced". You don't normally need them.
 | Symptom | Fix |
 |---|---|
 | I hear the audio twice / a phasey doubled sound | "Hear only the processed sound" is off, or an Advanced source is selected. Use `All system audio` or `App:` with the switch on. |
-| An app stayed muted after VocalRider closed | Start VocalRider once (it restores leftovers automatically), or unmute the app in *Volume mixer*. |
+| An app stayed very quiet after VocalRider closed | Start VocalRider once (it restores leftovers automatically), run `VocalRider.exe --restore-audio`, or raise the app's slider in *Volume mixer*. |
 | Meters don't move | Nothing is playing yet, or the chosen `App:` isn't the process that makes sound. Browsers use helper processes, so pick `All system audio` or the entry marked "(playing)". |
 | "per-application capture needs Windows 10 version 2004 or newer" | Update Windows. Older versions can still use the Advanced sources. |
 | "access denied" on an input device | *Settings → Privacy & security → Microphone → Let desktop apps access your microphone*. |

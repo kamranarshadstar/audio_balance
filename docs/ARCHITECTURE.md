@@ -42,6 +42,14 @@ The supervisor thread owns the streams. It wakes on configuration changes, on de
 | Source missing | State shows "waiting for device". The supervisor retries every second, and immediately when Windows reports a new device. |
 | Source loopback device == output device | Refused with an explanation, because this would be a feedback loop. |
 
+## Built-in routing: attenuate and compensate (`engine/src/win/SessionMuter.cpp`)
+
+Process loopback captures an app's audio **after** its session mute but **before** the endpoint mix. Muting the original therefore would also mute the capture. Session *volume*, however, is applied as an exact linear gain that the capture sees too. The CI probe verifies this from 1.0 down to 1e-6, within 0.01 dB. So:
+
+1. The supervisor (every 200 ms, and immediately when a new session appears via `IAudioSessionNotification`) sets each captured session's volume to `userLevel × 1e-5`, i.e. −100 dB, which is inaudible. The user level and session identifier are written to `%LOCALAPPDATA%\VocalRider\attenuated-sessions.txt` first.
+2. The new volume reaches the capture about 40 ms after the call. The capture thread therefore multiplies by 1e5 only for packets whose QPC timestamp is at least 150 ms after the first attenuation, and packets before that pass unchanged. A packet that would exceed +12 dBFS after compensation (an un-attenuated session caught mid-transition) is zeroed instead of blasted.
+3. Restore happens on stop, on source change, on toggle off, when no output has been available for 3 s, on exit, at the next start after a crash (`recoverFromPreviousRun`), and on uninstall (`VocalRider.exe --restore-audio`). Recovery only touches sessions still at ≤ saved level × 1e-5, so a level the user has changed since is respected.
+
 ## DSP chain (`engine/src/dsp`)
 
 ### 1. Vocal / backing estimation: `VocalSeparator.h`

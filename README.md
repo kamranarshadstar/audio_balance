@@ -27,7 +27,7 @@ Nothing else to install: no virtual cables, no drivers.
 1. Run `VocalRider-Setup-1.0.0.exe`. It is self-contained and needs Windows 10 version 2004 or newer, or Windows 11.
 2. Set **Audio source** to `All system audio (recommended)`, or to `App: <name>` to process just one program.
 3. Set **Output device** to your speakers, headphones or Bluetooth device.
-4. Leave **Hear only the processed sound** on. VocalRider mutes the original app audio in the Windows volume mixer while it plays the processed version, and unmutes it when you stop or exit. It does the same after a crash and when you uninstall. See [docs/AUDIO_ROUTING.md](docs/AUDIO_ROUTING.md).
+4. Leave **Hear only the processed sound** on. VocalRider turns the original app audio down to inaudible (−100 dB) in the Windows volume mixer and compensates exactly inside its engine, so you hear only the processed version. It restores each app's volume when you stop or exit. It does the same after a crash and when you uninstall. See [docs/AUDIO_ROUTING.md](docs/AUDIO_ROUTING.md).
 5. Pick a preset (*Karaoke / Sing-Along*, *Podcast / Speech*, *Live Streams & Videos*, *Bluetooth Headphones*), then fine-tune it ([docs/TUNING.md](docs/TUNING.md)).
 
 ## Building from source
