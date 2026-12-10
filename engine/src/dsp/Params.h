@@ -37,6 +37,7 @@ inline const ParamInfo& paramInfo(int id)
         /* VGR_P_MUTE            */ {0.0f, 1.0f, 0.0f},
         /* VGR_P_TEST_TONE       */ {0.0f, 1.0f, 0.0f},
         /* VGR_P_BUFFER_MS       */ {5.0f, 500.0f, 30.0f},
+        /* VGR_P_MUTE_ORIGINAL   */ {0.0f, 1.0f, 1.0f},
     };
     return table[std::clamp(id, 0, VGR_PARAM_COUNT - 1)];
 }

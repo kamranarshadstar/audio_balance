@@ -63,3 +63,18 @@ jobs:
         with:
           name: VocalRider-portable
           path: dist/
+
+  # Proves the "no extra software" routing on a real Windows audio stack: per-app capture keeps
+  # receiving an app after its volume-mixer session is muted, and mutes are restored.
+  audio-integration:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install a virtual playback device (CI machine only)
+        uses: LABSN/sound-ci-helpers@v1
+      - name: Build probe
+        run: |
+          cmake -S engine -B build -A x64 -DVGR_BUILD_TESTS=OFF -DVGR_BUILD_TOOLS=OFF
+          cmake --build build --config Release --target vgr_wasapi_probe
+      - name: Run routing probe
+        run: build\Release\vgr_wasapi_probe.exe

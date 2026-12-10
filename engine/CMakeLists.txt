@@ -27,6 +27,7 @@ if(WIN32)
     src/win/Devices.cpp
     src/win/Engine.cpp
     src/win/Streams.cpp
+    src/win/SessionMuter.cpp
     src/win/engine.rc)
   target_link_libraries(vocalrider_engine PRIVATE vgr_dsp ole32 avrt uuid)
   target_compile_definitions(vocalrider_engine PRIVATE VGR_BUILDING_DLL UNICODE _UNICODE
@@ -36,6 +37,14 @@ if(WIN32)
   endif()
   set_target_properties(vocalrider_engine PROPERTIES PREFIX "")
   install(TARGETS vocalrider_engine RUNTIME DESTINATION .)
+
+  # Integration probe for the no-extra-software routing (needs a playback device; run in CI).
+  add_executable(vgr_wasapi_probe tools/wasapi_probe.cpp src/win/Streams.cpp src/win/SessionMuter.cpp)
+  target_link_libraries(vgr_wasapi_probe PRIVATE vgr_dsp ole32 avrt uuid)
+  target_compile_definitions(vgr_wasapi_probe PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00 WINVER=0x0A00 NTDDI_VERSION=0x0A000008)
+  if(MINGW)
+    target_link_options(vgr_wasapi_probe PRIVATE -municode -static)
+  endif()
 endif()
 
 # ---- Tests & tools ----------------------------------------------------------------------------

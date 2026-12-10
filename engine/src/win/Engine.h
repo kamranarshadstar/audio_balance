@@ -15,6 +15,7 @@
 #include "../dsp/Processor.h"
 #include "../dsp/RingBuffer.h"
 #include "ComUtil.h"
+#include "SessionMuter.h"
 #include "Streams.h"
 
 #include <atomic>
@@ -103,6 +104,9 @@ private:
     std::atomic<float> latencyMs_{0.0f};
 
     NotificationClient* notifier_ = nullptr;
+    SessionMuter muter_;                        // supervisor-only
+    std::atomic<int> mutedSessions_{0};
+    void updateMuting(IMMDeviceEnumerator* en);
 };
 
 } // namespace vgr::win

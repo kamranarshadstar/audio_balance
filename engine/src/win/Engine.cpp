@@ -225,6 +225,7 @@ void Engine::getStatus(vgr_status* out)
     std::lock_guard<std::mutex> lock(msgMutex_);
     copyStr(out->message, VGR_STR_LEN, message_);
     copyStr(out->output_name, VGR_STR_LEN, outputName_);
+    out->muted_sessions = mutedSessions_.load();
 }
 
 // ---- Supervisor -----------------------------------------------------------------------------------
@@ -237,12 +238,14 @@ void Engine::supervisorLoop()
         setMessage(L"Windows audio is unavailable (MMDeviceEnumerator)");
         return;
     }
+    SessionMuter::recoverFromPreviousRun(en.get()); // undo mutes left by a crashed earlier run
     notifier_ = new NotificationClient(this);
     en->RegisterEndpointNotificationCallback(notifier_);
 
     using clock = std::chrono::steady_clock;
     auto nextRetry = clock::now();
     auto nextPreferredCheck = clock::now();
+    auto nextMuteUpdate = clock::now();
     uint32_t seenDeviceVersion = deviceVersion_.load();
     bool needOpen = true;
 
@@ -287,13 +290,39 @@ void Engine::supervisorLoop()
                 nextRetry = clock::now() + std::chrono::seconds(1);
             }
         }
+        if (clock::now() >= nextMuteUpdate) {
+            nextMuteUpdate = clock::now() + std::chrono::milliseconds(400);
+            updateMuting(en.get());
+        }
         WaitForSingleObject(wakeEvent_, 250);
     }
 
+    muter_.configure(en.get(), SessionMuter::Target::None, 0); // restore every app's own sound
+    mutedSessions_ = 0;
     closeStreams();
     en->UnregisterEndpointNotificationCallback(notifier_);
     notifier_->Release();
     notifier_ = nullptr;
+}
+
+void Engine::updateMuting(IMMDeviceEnumerator* en)
+{
+    // Only silence originals while we are really playing the processed version; if the output is
+    // missing the user must keep hearing the apps directly.
+    SessionMuter::Target target = SessionMuter::Target::None;
+    DWORD pid = 0;
+    if (streamsOpen_ && state_.load() == VGR_STATE_RUNNING && params_.get(VGR_P_MUTE_ORIGINAL) >= 0.5f) {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        if (cfg_.sourceType == VGR_SRC_PROCESS && cfg_.pid != 0) {
+            target = SessionMuter::Target::ProcessTree;
+            pid = cfg_.pid;
+        } else if (cfg_.sourceType == VGR_SRC_SYSTEM_EXCLUDE_SELF) {
+            target = SessionMuter::Target::EverythingExceptSelf;
+        }
+    }
+    muter_.configure(en, target, pid);
+    muter_.update(en);
+    mutedSessions_ = muter_.mutedCount();
 }
 
 bool Engine::needsRestartForDefaults(IMMDeviceEnumerator* en)

@@ -27,7 +27,7 @@
 extern "C" {
 #endif
 
-#define VGR_API_VERSION 1
+#define VGR_API_VERSION 2
 #define VGR_STR_LEN 256
 
 /* ---- Parameters (ids are stable: the UI mirrors them) ---------------------------------- */
@@ -50,7 +50,8 @@ enum vgr_param {
     VGR_P_MUTE = 15,
     VGR_P_TEST_TONE = 16,
     VGR_P_BUFFER_MS = 17,      /* capture->render jitter buffer (raise for Bluetooth)        */
-    VGR_PARAM_COUNT = 18
+    VGR_P_MUTE_ORIGINAL = 18,  /* app / system sources: silence the unprocessed original audio */
+    VGR_PARAM_COUNT = 19
 };
 
 /* ---- Sources ------------------------------------------------------------------------------ */
@@ -105,6 +106,7 @@ typedef struct vgr_status {
     uint32_t device_list_version;  /* increments when Windows reports device changes         */
     wchar_t message[VGR_STR_LEN];
     wchar_t output_name[VGR_STR_LEN];
+    int32_t muted_sessions;        /* apps whose original audio is currently silenced         */
 } vgr_status;
 
 typedef struct vgr_engine vgr_engine;
