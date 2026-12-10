@@ -19,6 +19,8 @@
 #include "Streams.h"
 
 #include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -106,6 +108,11 @@ private:
     NotificationClient* notifier_ = nullptr;
     SessionMuter muter_;                        // supervisor-only
     std::atomic<int> mutedSessions_{0};
+    // Capture packets stamped at/after this time (100 ns QPC units) are multiplied by
+    // 1/SessionMuter::kAttenuation. UINT64_MAX = compensation off.
+    std::atomic<uint64_t> compStartQpc_{UINT64_MAX};
+    std::atomic<uint32_t> guardHits_{0};
+    std::chrono::steady_clock::time_point waitingSince_{};
     void updateMuting(IMMDeviceEnumerator* en);
 };
 

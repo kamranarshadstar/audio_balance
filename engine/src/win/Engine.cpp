@@ -246,6 +246,8 @@ void Engine::supervisorLoop()
     auto nextRetry = clock::now();
     auto nextPreferredCheck = clock::now();
     auto nextMuteUpdate = clock::now();
+    uint32_t seenWatchVersion = deviceVersion_.load();
+    muter_.watch(en.get(), wakeEvent_);
     uint32_t seenDeviceVersion = deviceVersion_.load();
     bool needOpen = true;
 
@@ -290,14 +292,20 @@ void Engine::supervisorLoop()
                 nextRetry = clock::now() + std::chrono::seconds(1);
             }
         }
+        if (dv != seenWatchVersion) { // devices changed: watch new endpoints for new app sessions
+            seenWatchVersion = dv;
+            muter_.watch(en.get(), wakeEvent_);
+        }
         if (clock::now() >= nextMuteUpdate) {
-            nextMuteUpdate = clock::now() + std::chrono::milliseconds(400);
+            nextMuteUpdate = clock::now() + std::chrono::milliseconds(200);
             updateMuting(en.get());
         }
         WaitForSingleObject(wakeEvent_, 250);
     }
 
-    muter_.configure(en.get(), SessionMuter::Target::None, 0); // restore every app's own sound
+    compStartQpc_ = UINT64_MAX;
+    muter_.configure(en.get(), SessionMuter::Target::None, 0); // give every app its own sound back
+    muter_.unwatch();
     mutedSessions_ = 0;
     closeStreams();
     en->UnregisterEndpointNotificationCallback(notifier_);
@@ -305,13 +313,33 @@ void Engine::supervisorLoop()
     notifier_ = nullptr;
 }
 
+namespace {
+uint64_t qpcNow100ns()
+{
+    LARGE_INTEGER c, f;
+    QueryPerformanceCounter(&c);
+    QueryPerformanceFrequency(&f);
+    return static_cast<uint64_t>((c.QuadPart / f.QuadPart) * 10000000ULL + (c.QuadPart % f.QuadPart) * 10000000ULL / f.QuadPart);
+}
+} // namespace
+
 void Engine::updateMuting(IMMDeviceEnumerator* en)
 {
-    // Only silence originals while we are really playing the processed version; if the output is
-    // missing the user must keep hearing the apps directly.
+    // Silence the originals only while VocalRider is (or is about to be, during a quick reconnect)
+    // playing the processed version. If the output has been unavailable for a few seconds, give
+    // the apps their own sound back so the user is never left in silence.
+    const int st = state_.load();
+    if (st == VGR_STATE_WAITING_DEVICE || st == VGR_STATE_ERROR) {
+        if (waitingSince_ == std::chrono::steady_clock::time_point{}) waitingSince_ = std::chrono::steady_clock::now();
+    } else {
+        waitingSince_ = {};
+    }
+    const bool outputLost = waitingSince_ != std::chrono::steady_clock::time_point{} &&
+                            std::chrono::steady_clock::now() - waitingSince_ > std::chrono::seconds(3);
+
     SessionMuter::Target target = SessionMuter::Target::None;
     DWORD pid = 0;
-    if (streamsOpen_ && state_.load() == VGR_STATE_RUNNING && params_.get(VGR_P_MUTE_ORIGINAL) >= 0.5f) {
+    if (!outputLost && params_.get(VGR_P_MUTE_ORIGINAL) >= 0.5f) {
         std::lock_guard<std::mutex> lock(cfgMutex_);
         if (cfg_.sourceType == VGR_SRC_PROCESS && cfg_.pid != 0) {
             target = SessionMuter::Target::ProcessTree;
@@ -320,9 +348,18 @@ void Engine::updateMuting(IMMDeviceEnumerator* en)
             target = SessionMuter::Target::EverythingExceptSelf;
         }
     }
+    if (target != muter_.target()) compStartQpc_ = UINT64_MAX; // compensation off before levels come back
     muter_.configure(en, target, pid);
     muter_.update(en);
-    mutedSessions_ = muter_.mutedCount();
+    const int n = muter_.attenuatedCount();
+    if (n == 0) {
+        compStartQpc_ = UINT64_MAX;
+    } else if (compStartQpc_.load() == UINT64_MAX) {
+        // Level changes reach the capture ~40 ms after the call (measured); start compensating
+        // 150 ms later. Until then attenuated audio passes at unity gain: a brief dip, never a burst.
+        compStartQpc_ = qpcNow100ns() + 150ULL * 10000ULL;
+    }
+    mutedSessions_ = n;
 }
 
 bool Engine::needsRestartForDefaults(IMMDeviceEnumerator* en)
@@ -456,9 +493,13 @@ void Engine::captureLoop()
             BYTE* data = nullptr;
             UINT32 frames = 0;
             DWORD flags = 0;
-            hr = cap_.capture->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
+            UINT64 qpc = 0;
+            hr = cap_.capture->GetBuffer(&data, &frames, &flags, nullptr, &qpc);
             if (FAILED(hr)) { reportThreadError(hr); return; }
             params_.snapshot(snap);
+            if (qpc == 0) qpc = qpcNow100ns();
+            const bool compensate = qpc >= compStartQpc_.load(std::memory_order_acquire);
+            constexpr float kComp = 1.0f / SessionMuter::kAttenuation;
             UINT32 done = 0;
             while (done < frames) {
                 const UINT32 n = std::min(frames - done, maxFrames);
@@ -466,6 +507,19 @@ void Engine::captureLoop()
                     std::fill(capIn_.begin(), capIn_.begin() + n * 2, 0.0f);
                 else
                     toStereo(data + static_cast<size_t>(done) * cap_.format.blockAlign, n, cap_.format, capIn_.data());
+                if (compensate) {
+                    // Undo the -100 dB we applied in the volume mixer. Anything that would exceed
+                    // +12 dBFS after compensation was not attenuated yet (an app just turned
+                    // itself back up, or a brand-new session): drop it instead of blasting it.
+                    float peak = 0.0f;
+                    for (UINT32 i = 0; i < 2 * n; ++i) peak = std::max(peak, std::fabs(capIn_[i]));
+                    if (peak * kComp > 4.0f) {
+                        std::fill(capIn_.begin(), capIn_.begin() + 2 * n, 0.0f);
+                        guardHits_.fetch_add(1, std::memory_order_relaxed);
+                    } else {
+                        for (UINT32 i = 0; i < 2 * n; ++i) capIn_[i] *= kComp;
+                    }
+                }
                 processor_.process(capIn_.data(), capOut_.data(), static_cast<int>(n), snap);
                 if (ring_.write(capOut_.data(), n) < n) overruns_.fetch_add(1, std::memory_order_relaxed);
                 done += n;
